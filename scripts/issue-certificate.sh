@@ -57,13 +57,26 @@ KEY_FILE="$INTERMEDIATE_CA_DIR/private/${SAFE_CN}.key.pem"
 CSR_FILE="$INTERMEDIATE_CA_DIR/csr/${SAFE_CN}.csr.pem"
 CERT_FILE="$INTERMEDIATE_CA_DIR/certs/${SAFE_CN}.cert.pem"
 
-# Check if certificate already exists
+# Check if certificate already exists in file
 if [ -f "$CERT_FILE" ]; then
     log_warn "Certificate already exists: $CERT_FILE"
     read -p "Overwrite? (y/N): " confirm
     if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
         log_info "Aborted"
         exit 0
+    fi
+fi
+
+# Check if certificate exists in CA database (index.txt) but file is missing
+if grep -q "CN=$COMMON_NAME" "$INTERMEDIATE_CA_DIR/index.txt" 2>/dev/null; then
+    if [ ! -f "$CERT_FILE" ]; then
+        log_warn "Certificate for $COMMON_NAME exists in CA database but file is missing!"
+        log_info "Removing old entry from database..."
+        # Backup and remove old entry
+        cp "$INTERMEDIATE_CA_DIR/index.txt" "$INTERMEDIATE_CA_DIR/index.txt.backup"
+        grep -v "CN=$COMMON_NAME" "$INTERMEDIATE_CA_DIR/index.txt" > "$INTERMEDIATE_CA_DIR/index.txt.tmp"
+        mv "$INTERMEDIATE_CA_DIR/index.txt.tmp" "$INTERMEDIATE_CA_DIR/index.txt"
+        log_info "Old entry removed. Proceeding with new certificate..."
     fi
 fi
 

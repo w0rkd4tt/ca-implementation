@@ -264,11 +264,11 @@ scenario_4() {
     press_enter
 
     echo "Checking $VALID_DOMAIN:"
-    ./check-ocsp.sh -f "$VALID_CERT"
+    sudo ./check-ocsp.sh -f "$VALID_CERT"
 
     echo ""
     echo "Checking $REVOKED_DOMAIN:"
-    ./check-ocsp.sh -f "$REVOKED_CERT"
+    sudo ./check-ocsp.sh -f "$REVOKED_CERT"
 
     print_step "Step 5: Revoke one certificate"
     press_enter
@@ -278,11 +278,11 @@ scenario_4() {
     press_enter
 
     echo "Checking VALID certificate (should be GOOD):"
-    ./check-ocsp.sh -f "$VALID_CERT"
+    sudo ./check-ocsp.sh -f "$VALID_CERT"
 
     echo ""
     echo "Checking REVOKED certificate (should be REVOKED):"
-    if ./check-ocsp.sh -f "$REVOKED_CERT" 2>&1 | grep -q "REVOKED"; then
+    if sudo ./check-ocsp.sh -f "$REVOKED_CERT" 2>&1 | grep -q "REVOKED"; then
         print_success "OCSP correctly reports certificate as REVOKED"
     else
         print_error "OCSP check failed"
