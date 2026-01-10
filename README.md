@@ -1,54 +1,349 @@
 # CA Implementation - Certificate Authority Demo
 
-Complete PKI (Public Key Infrastructure) implementation với Python HTTPS demo server.
+Complete PKI (Public Key Infrastructure) implementation with Python HTTPS demo server.
 
 ---
 
-## 🚀 Quick Start (< 5 phút)
+## Table of Contents
+
+- [Quick Start](#quick-start)
+- [Architecture Diagrams](#architecture-diagrams)
+- [Features](#features)
+- [Project Structure](#project-structure)
+- [Demo: HTTPS Web Server](#demo-https-web-server-with-examplepki)
+- [Test Scenarios](#test-scenarios)
+- [Scripts Reference](#scripts-reference)
+- [System Requirements](#system-requirements)
+- [Use Cases](#use-cases)
+- [Security Best Practices](#security-best-practices)
+- [Troubleshooting](#troubleshooting)
+- [Documentation](#documentation)
+- [Educational Value](#educational-value)
+- [Statistics](#statistics)
+- [Contributing](#contributing)
+- [Security Warning](#security-warning)
+- [License](#license)
+- [Author](#author)
+
+---
+
+## Quick Start
 
 ```bash
 # 1. Setup CA infrastructure
 cd scripts
 sudo ./setup-ca.sh
 
-# 2. Setup HTTPS web server với example.pki
+# 2. Setup HTTPS web server with example.pki
 cd ../examples/web-server
 sudo ./setup-example-pki.sh
 
 # 3. Start Python HTTPS server
 sudo python3 /tmp/example-pki-web/start_server.py
 
-# 4. Import Root CA vào browser
+# 4. Import Root CA into browser
 sudo cp /root/ca/rootca/certs/ca.cert.pem ~/Desktop/root-ca.crt
-# Chrome: Settings → Certificates → Authorities → Import root-ca.crt
+# Chrome: Settings -> Certificates -> Authorities -> Import root-ca.crt
 
 # 5. Access web
-# https://example.pki → 🔒 Green padlock!
+# https://example.pki -> Green padlock!
 ```
 
-**Demo ready!** 🎉
+**Demo ready!**
 
 ---
 
-## 📋 Tính năng chính
+## Architecture Diagrams
+
+### PKI Hierarchy
+
+```mermaid
+graph TB
+    subgraph "PKI Trust Hierarchy"
+        RootCA["Root CA<br/>4096-bit RSA<br/>20 years validity<br/>OFFLINE"]
+        IntermediateCA["Intermediate CA<br/>4096-bit RSA<br/>10 years validity<br/>ONLINE"]
+
+        subgraph "End-Entity Certificates"
+            ServerCert["Server Certificates<br/>TLS/SSL - 398 days"]
+            ClientCert["Client Certificates<br/>mTLS - 365 days"]
+            EmailCert["Email Certificates<br/>S/MIME - 365 days"]
+        end
+
+        OCSP["OCSP Responder<br/>Port 8888<br/>Real-time status"]
+    end
+
+    RootCA -->|"Signs once"| IntermediateCA
+    IntermediateCA -->|"Signs"| ServerCert
+    IntermediateCA -->|"Signs"| ClientCert
+    IntermediateCA -->|"Signs"| EmailCert
+    IntermediateCA -->|"Signs"| OCSP
+
+    style RootCA fill:#ff6b6b,stroke:#333,stroke-width:2px,color:#fff
+    style IntermediateCA fill:#4ecdc4,stroke:#333,stroke-width:2px,color:#fff
+    style ServerCert fill:#95e1d3,stroke:#333,stroke-width:1px
+    style ClientCert fill:#95e1d3,stroke:#333,stroke-width:1px
+    style EmailCert fill:#95e1d3,stroke:#333,stroke-width:1px
+    style OCSP fill:#f38181,stroke:#333,stroke-width:1px
+```
+
+### Certificate Lifecycle
+
+```mermaid
+flowchart LR
+    subgraph "Certificate Lifecycle"
+        A[Request] --> B[Generate Key<br/>2048-bit RSA]
+        B --> C[Create CSR]
+        C --> D[CA Signs<br/>SHA-256]
+        D --> E[Certificate Issued]
+        E --> F{In Use}
+        F --> G[Monitor Expiry]
+        F --> H[Revoke if Needed]
+        G --> I[Renew Before Expiry]
+        H --> J[Update CRL]
+        H --> K[OCSP Status: Revoked]
+        I --> A
+    end
+
+    style A fill:#a8e6cf,stroke:#333
+    style E fill:#88d8b0,stroke:#333
+    style H fill:#ff8b94,stroke:#333
+    style J fill:#ffaaa5,stroke:#333
+    style K fill:#ffaaa5,stroke:#333
+```
+
+### Component Interaction Flow
+
+```mermaid
+flowchart TB
+    subgraph "User Commands"
+        CMD1["setup-ca.sh"]
+        CMD2["issue-certificate.sh"]
+        CMD3["revoke-certificate.sh"]
+        CMD4["check-cert-expiry.sh"]
+        CMD5["setup-ocsp.sh"]
+        CMD6["check-ocsp.sh"]
+    end
+
+    subgraph "OpenSSL Operations"
+        GENKEY["genrsa<br/>Key Generation"]
+        REQ["req<br/>CSR Creation"]
+        CA["ca<br/>Certificate Signing"]
+        X509["x509<br/>Certificate Info"]
+        CRL["crl<br/>Revocation List"]
+        OCSPOP["ocsp<br/>Status Check"]
+    end
+
+    subgraph "CA Database"
+        INDEX["index.txt<br/>Certificate DB"]
+        SERIAL["serial<br/>Cert Counter"]
+        CRLNUM["crlnumber<br/>CRL Counter"]
+    end
+
+    subgraph "Output"
+        CERTS["Certificates<br/>.cert.pem"]
+        KEYS["Private Keys<br/>.key.pem"]
+        CRLS["CRL Files<br/>.crl.pem"]
+        OCSPOUT["OCSP Response"]
+    end
+
+    CMD1 --> GENKEY
+    CMD1 --> REQ
+    CMD1 --> CA
+    CMD2 --> GENKEY
+    CMD2 --> REQ
+    CMD2 --> CA
+    CMD3 --> CA
+    CMD3 --> CRL
+    CMD4 --> X509
+    CMD5 --> GENKEY
+    CMD5 --> REQ
+    CMD6 --> OCSPOP
+
+    CA --> INDEX
+    CA --> SERIAL
+    CRL --> CRLNUM
+
+    CA --> CERTS
+    GENKEY --> KEYS
+    CRL --> CRLS
+    OCSPOP --> OCSPOUT
+
+    style CMD1 fill:#74b9ff,stroke:#333
+    style CMD2 fill:#74b9ff,stroke:#333
+    style CMD3 fill:#74b9ff,stroke:#333
+    style CMD4 fill:#74b9ff,stroke:#333
+    style CMD5 fill:#74b9ff,stroke:#333
+    style CMD6 fill:#74b9ff,stroke:#333
+```
+
+### HTTPS Demo Server Architecture
+
+```mermaid
+flowchart TB
+    subgraph "Setup Process"
+        SETUP["setup-example-pki.sh"]
+        HOSTS["Add to /etc/hosts<br/>127.0.0.1 example.pki"]
+        ISSUE["Issue Certificate<br/>example.pki"]
+        CREATE["Create Python Server<br/>start_server.py"]
+        HTML["Generate HTML Page"]
+    end
+
+    subgraph "Runtime"
+        SERVER["Python HTTPS Server<br/>Port 443"]
+        CERT["Certificate<br/>example.pki.cert.pem"]
+        KEY["Private Key<br/>example.pki.key.pem"]
+    end
+
+    subgraph "Client"
+        BROWSER["Web Browser"]
+        TRUST["Root CA Imported"]
+    end
+
+    SETUP --> HOSTS
+    HOSTS --> ISSUE
+    ISSUE --> CREATE
+    CREATE --> HTML
+    CREATE --> SERVER
+
+    CERT --> SERVER
+    KEY --> SERVER
+
+    BROWSER -->|"HTTPS Request"| SERVER
+    SERVER -->|"TLS 1.2/1.3"| BROWSER
+    TRUST -->|"Validates Chain"| BROWSER
+
+    style SETUP fill:#fd79a8,stroke:#333
+    style SERVER fill:#00b894,stroke:#333,color:#fff
+    style BROWSER fill:#0984e3,stroke:#333,color:#fff
+```
+
+### Certificate Verification Flow
+
+```mermaid
+sequenceDiagram
+    participant Client as Web Browser
+    participant Server as HTTPS Server
+    participant OCSP as OCSP Responder
+    participant CA as CA Database
+
+    Client->>Server: TLS Handshake Request
+    Server->>Client: Server Certificate + Chain
+
+    alt OCSP Checking
+        Client->>OCSP: Certificate Status Query
+        OCSP->>CA: Check index.txt
+        CA->>OCSP: Status (Valid/Revoked)
+        OCSP->>Client: OCSP Response
+    end
+
+    alt Certificate Valid
+        Client->>Server: Complete Handshake
+        Server->>Client: Encrypted Connection
+        Note over Client,Server: Green Padlock
+    else Certificate Revoked
+        Client->>Client: Reject Connection
+        Note over Client: Security Warning
+    end
+```
+
+### Revocation Process
+
+```mermaid
+flowchart LR
+    subgraph "Revocation Trigger"
+        COMP["Key Compromise"]
+        CHANGE["Affiliation Changed"]
+        SUPER["Superseded"]
+        CEASE["Cessation"]
+    end
+
+    subgraph "Revocation Process"
+        REVOKE["revoke-certificate.sh"]
+        UPDATE["Update index.txt"]
+        GENCRL["Generate CRL"]
+        NOTIFY["Update OCSP"]
+    end
+
+    subgraph "Verification"
+        CRL["CRL Check<br/>Periodic Download"]
+        OCSPCHECK["OCSP Check<br/>Real-time Query"]
+    end
+
+    subgraph "Result"
+        BLOCK["Connection Blocked"]
+        WARN["Security Warning"]
+    end
+
+    COMP --> REVOKE
+    CHANGE --> REVOKE
+    SUPER --> REVOKE
+    CEASE --> REVOKE
+
+    REVOKE --> UPDATE
+    UPDATE --> GENCRL
+    UPDATE --> NOTIFY
+
+    GENCRL --> CRL
+    NOTIFY --> OCSPCHECK
+
+    CRL --> BLOCK
+    OCSPCHECK --> BLOCK
+    BLOCK --> WARN
+
+    style COMP fill:#e74c3c,stroke:#333,color:#fff
+    style BLOCK fill:#e74c3c,stroke:#333,color:#fff
+```
+
+### File System Structure
+
+```mermaid
+graph TB
+    subgraph "/root/ca/"
+        subgraph "rootca/"
+            RC_PRIV["private/<br/>ca.key.pem"]
+            RC_CERT["certs/<br/>ca.cert.pem"]
+            RC_INDEX["index.txt"]
+            RC_CONF["openssl.cnf"]
+        end
+
+        subgraph "intermediate/"
+            INT_PRIV["private/<br/>intermediate.key.pem<br/>ocsp.key.pem<br/>*.key.pem"]
+            INT_CERT["certs/<br/>intermediate.cert.pem<br/>ca-chain.cert.pem<br/>ocsp.cert.pem<br/>*.cert.pem"]
+            INT_CRL["crl/<br/>intermediate.crl.pem<br/>intermediate.crl"]
+            INT_INDEX["index.txt"]
+            INT_CONF["openssl.cnf<br/>ocsp.cnf"]
+            INT_SCRIPTS["ocsp-responder.sh<br/>ocsp-stop.sh"]
+        end
+    end
+
+    RC_PRIV -->|"Signs"| INT_CERT
+    INT_PRIV -->|"Signs"| INT_CERT
+
+    style RC_PRIV fill:#e74c3c,stroke:#333,color:#fff
+    style INT_PRIV fill:#f39c12,stroke:#333
+```
+
+---
+
+## Features
 
 ### PKI Infrastructure
-- ✅ Two-tier CA hierarchy (Root CA + Intermediate CA)
-- ✅ Automated certificate issuance
-- ✅ Certificate revocation (CRL)
-- ✅ OCSP (Online Certificate Status Protocol)
-- ✅ Certificate expiration monitoring
+- Two-tier CA hierarchy (Root CA + Intermediate CA)
+- Automated certificate issuance
+- Certificate revocation (CRL)
+- OCSP (Online Certificate Status Protocol)
+- Certificate expiration monitoring
 
 ### Web Server Demo
-- ✅ Python HTTPS server (no Nginx needed!)
-- ✅ Domain: `example.pki` (local)
-- ✅ TLS 1.2/1.3 support
-- ✅ Beautiful demo page
-- ✅ Certificate revocation demo
+- Python HTTPS server (no Nginx needed!)
+- Domain: `example.pki` (local)
+- TLS 1.2/1.3 support
+- Demo page with certificate details
+- Certificate revocation demo
 
 ---
 
-## 📁 Cấu trúc Project
+## Project Structure
 
 ```
 ca-implementation/
@@ -86,7 +381,7 @@ ca-implementation/
 
 ---
 
-## 🎬 Demo: HTTPS Web Server với example.pki
+## Demo: HTTPS Web Server with example.pki
 
 ### Step 1: Setup
 
@@ -95,12 +390,12 @@ cd examples/web-server
 sudo ./setup-example-pki.sh
 ```
 
-Script tự động:
-1. Check Python3 (built-in, không cần install!)
-2. Add `example.pki` vào `/etc/hosts`
-3. Issue certificate cho domain
-4. Tạo Python HTTPS server
-5. Tạo beautiful HTML demo page
+Script automatically:
+1. Checks Python3 (built-in, no install needed!)
+2. Adds `example.pki` to `/etc/hosts`
+3. Issues certificate for domain
+4. Creates Python HTTPS server
+5. Generates HTML demo page
 
 ### Step 2: Start Server
 
@@ -121,28 +416,28 @@ Output:
 Press Ctrl+C to stop
 ```
 
-**Hoặc dùng systemd service:**
+**Or use systemd service:**
 ```bash
 sudo systemctl start example-pki-server
 sudo systemctl status example-pki-server
 ```
 
-### Step 3: Import Root CA vào Browser
+### Step 3: Import Root CA into Browser
 
 **Chrome/Chromium:**
 ```bash
 sudo cp /root/ca/rootca/certs/ca.cert.pem ~/Desktop/root-ca.crt
 ```
-- Settings → Privacy and Security → Security
-- Manage certificates → Authorities → Import
+- Settings -> Privacy and Security -> Security
+- Manage certificates -> Authorities -> Import
 - Select `root-ca.crt`
-- ✓ Check "Trust this certificate for identifying websites"
+- Check "Trust this certificate for identifying websites"
 
 **Firefox:**
-- Settings → Privacy & Security → Certificates
-- View Certificates → Authorities → Import
+- Settings -> Privacy & Security -> Certificates
+- View Certificates -> Authorities -> Import
 - Select `root-ca.crt`
-- ✓ Check "Trust this CA to identify websites"
+- Check "Trust this CA to identify websites"
 
 **macOS (system-wide):**
 ```bash
@@ -156,12 +451,12 @@ sudo security add-trusted-cert -d -r trustRoot \
 Open browser: **https://example.pki**
 
 **Expected:**
-- 🔒 Green padlock (secure connection)
+- Green padlock (secure connection)
 - No certificate warnings
-- Beautiful gradient demo page
+- Gradient demo page
 - Certificate details displayed
 
-**Test với command line:**
+**Test with command line:**
 ```bash
 # curl
 curl -v https://example.pki
@@ -186,7 +481,7 @@ sudo ./scripts/revoke-certificate.sh \
 sudo systemctl restart example-pki-server
 
 # 3. Reload browser
-# → See certificate error! ❌ NET::ERR_CERT_REVOKED
+# -> See certificate error! NET::ERR_CERT_REVOKED
 
 # 4. Issue new certificate
 sudo ./scripts/issue-certificate.sh server example.pki
@@ -195,12 +490,12 @@ sudo ./scripts/issue-certificate.sh server example.pki
 sudo systemctl restart example-pki-server
 
 # 6. Reload browser
-# → Green padlock returns! ✅
+# -> Green padlock returns!
 ```
 
 ---
 
-## 🧪 Test Scenarios
+## Test Scenarios
 
 Run automated test scenarios:
 
@@ -231,7 +526,7 @@ sudo ./test-scenarios.sh 0
 
 ---
 
-## 📚 Chi tiết Scripts
+## Scripts Reference
 
 ### setup-ca.sh
 Setup complete CA infrastructure:
@@ -313,7 +608,7 @@ Check certificate status via OCSP:
 
 ---
 
-## 🔧 System Requirements
+## System Requirements
 
 - **OS:** Linux/macOS (Ubuntu 20.04+, macOS 10.15+)
 - **OpenSSL:** 1.1.1+
@@ -323,7 +618,7 @@ Check certificate status via OCSP:
 
 ---
 
-## 🎯 Use Cases
+## Use Cases
 
 ### 1. HTTPS Web Server
 ```bash
@@ -350,29 +645,29 @@ sudo ./scripts/issue-certificate.sh server developer@example.com
 
 ---
 
-## 🔒 Security Best Practices
+## Security Best Practices
 
 ### Implemented:
-- ✅ Two-tier CA hierarchy (Root offline)
-- ✅ 4096-bit RSA keys
-- ✅ SHA-256 signatures
-- ✅ Private key permissions (chmod 400)
-- ✅ Separate OCSP signing key
-- ✅ Certificate expiration monitoring
-- ✅ Automated revocation
-- ✅ Audit logging
+- Two-tier CA hierarchy (Root offline)
+- 4096-bit RSA keys
+- SHA-256 signatures
+- Private key permissions (chmod 400)
+- Separate OCSP signing key
+- Certificate expiration monitoring
+- Automated revocation
+- Audit logging
 
 ### Recommended for Production:
-- 🔐 Store Root CA in HSM (Hardware Security Module)
-- 🔐 Multi-person approval (M-of-N key ceremony)
-- 🔐 Regular security audits
-- 🔐 Encrypted backups (offsite)
-- 🔐 Geographic redundancy
-- 🔐 Certificate Transparency logging
+- Store Root CA in HSM (Hardware Security Module)
+- Multi-person approval (M-of-N key ceremony)
+- Regular security audits
+- Encrypted backups (offsite)
+- Geographic redundancy
+- Certificate Transparency logging
 
 ---
 
-## 🐛 Troubleshooting
+## Troubleshooting
 
 ### Issue: Browser shows "Not Secure"
 **Solution:** Import Root CA certificate (see Step 3 above)
@@ -427,7 +722,7 @@ openssl x509 -in cert.pem -noout -text
 
 ---
 
-## 📖 Documentation
+## Documentation
 
 ### Setup Guides
 - [Protocol Design](docs/01-protocol-design.md) - PKI architecture
@@ -444,26 +739,26 @@ openssl x509 -in cert.pem -noout -text
 
 ---
 
-## 🎓 Educational Value
+## Educational Value
 
 Perfect for:
-- ✅ Learning PKI concepts
-- ✅ Academic presentations
-- ✅ Student projects
-- ✅ Job interviews
-- ✅ Lab environments
-- ✅ Security training
-- ✅ Proof of concept
+- Learning PKI concepts
+- Academic presentations
+- Student projects
+- Job interviews
+- Lab environments
+- Security training
+- Proof of concept
 
 **Not for:**
-- ❌ Public-facing production (needs WebTrust audit)
-- ❌ High-traffic websites (use commercial CA)
+- Public-facing production (needs WebTrust audit)
+- High-traffic websites (use commercial CA)
 
-**For internal CA:** ✅ Yes, with proper security audit
+**For internal CA:** Yes, with proper security audit
 
 ---
 
-## 🌟 Key Features
+## Key Features
 
 ### Why This Implementation?
 
@@ -499,45 +794,7 @@ Perfect for:
 
 ---
 
-## 📊 Architecture
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    PKI Architecture                          │
-├─────────────────────────────────────────────────────────────┤
-│                                                              │
-│  ┌──────────┐                                                │
-│  │Root CA   │ (Offline, 7300 days)                          │
-│  │4096-bit  │                                                │
-│  └────┬─────┘                                                │
-│       │ signs (once)                                         │
-│       ▼                                                      │
-│  ┌──────────┐         ┌─────────┐                           │
-│  │Intermed. │────────>│  OCSP   │ (Port 8888)               │
-│  │CA        │  signs  │Responder│                           │
-│  │4096-bit  │         └─────────┘                           │
-│  └────┬─────┘                                                │
-│       │ signs (daily)                                        │
-│       ▼                                                      │
-│  ┌──────────────────────────┐                                │
-│  │   End-Entity Certs       │                                │
-│  │ - example.pki (Server)   │                                │
-│  │ - Client certs           │                                │
-│  │ - Email certs            │                                │
-│  └──────────────────────────┘                                │
-│               │                                              │
-│               │ serves                                       │
-│               ▼                                              │
-│  ┌─────────────────────────┐                                 │
-│  │  Python HTTPS Server    │ (Port 443)                     │
-│  │  https://example.pki    │                                │
-│  └─────────────────────────┘                                 │
-└─────────────────────────────────────────────────────────────┘
-```
-
----
-
-## 📈 Statistics
+## Statistics
 
 - **Scripts:** 6 automation scripts
 - **Documentation:** 10 comprehensive guides
@@ -549,7 +806,7 @@ Perfect for:
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 Contributions welcome! Please:
 1. Fork repository
@@ -559,14 +816,14 @@ Contributions welcome! Please:
 
 ---
 
-## ⚠️ Security Warning
+## Security Warning
 
 **This is for educational and internal use only.**
 
-- ✅ Learning PKI
-- ✅ Lab environment
-- ✅ Internal enterprise CA (with audit)
-- ❌ Public-facing production (needs WebTrust)
+- Learning PKI - OK
+- Lab environment - OK
+- Internal enterprise CA (with audit) - OK
+- Public-facing production (needs WebTrust) - NOT RECOMMENDED
 
 For production public CA, use:
 - Let's Encrypt (free, automated)
@@ -574,7 +831,7 @@ For production public CA, use:
 
 ---
 
-## 📞 Support
+## Support
 
 **Issues:** Check [docs/05-troubleshooting.md](docs/05-troubleshooting.md)
 
@@ -584,23 +841,23 @@ For production public CA, use:
 
 ---
 
-## 📜 License
+## License
 
 [Specify your license here]
 
 ---
 
-## 👨‍💻 Author
+## Author
 
-**W0rkkd4tt** – Offensive Security Engineer
+**W0rkkd4tt** - Offensive Security Engineer
 
-📧 Email: datnguyenlequoc@2001.com
-🔗 GitHub: [github.com/w0rkd4tt](https://github.com/w0rkd4tt)
-🛡️ Pentester | Recon Automation | OSWE
+Email: datnguyenlequoc@2001.com
+GitHub: [github.com/w0rkd4tt](https://github.com/w0rkd4tt)
+Pentester | Recon Automation | OSWE
 
 ---
 
-## 🙏 Acknowledgments
+## Acknowledgments
 
 Built with:
 - OpenSSL
@@ -617,7 +874,7 @@ References:
 
 ---
 
-**Ready to build your own CA?** 🚀
+**Ready to build your own CA?**
 
 Start with: `cd scripts && sudo ./setup-ca.sh`
 
@@ -627,5 +884,5 @@ Then demo with: `cd examples/web-server && sudo ./setup-example-pki.sh`
 
 ---
 
-*Last updated: December 2024*
+*Last updated: January 2025*
 *Version: 2.0 (Python HTTPS Server)*
