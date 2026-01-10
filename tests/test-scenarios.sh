@@ -21,6 +21,9 @@ CA_ROOT="/root/ca"
 SCRIPTS_DIR="$(cd "$(dirname "$0")/../scripts" && pwd)"
 TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 
+# Target domain for all tests
+TARGET_DOMAIN="example.pki"
+
 print_header() {
     echo ""
     echo -e "${CYAN}═══════════════════════════════════════════════════════════════════${NC}"
@@ -99,7 +102,7 @@ scenario_1() {
 scenario_2() {
     print_header "SCENARIO 2: Certificate Lifecycle Management"
 
-    DOMAIN="demo-lifecycle.pki"
+    DOMAIN="$TARGET_DOMAIN"
     CERT_PATH="$CA_ROOT/intermediate/certs/${DOMAIN}.cert.pem"
 
     print_step "Step 1: Issue server certificate for $DOMAIN"
@@ -107,7 +110,11 @@ scenario_2() {
     press_enter
 
     cd "$SCRIPTS_DIR"
-    sudo ./issue-certificate.sh server "$DOMAIN"
+    if [ -f "$CERT_PATH" ]; then
+        print_info "Certificate already exists for $DOMAIN"
+    else
+        sudo ./issue-certificate.sh server "$DOMAIN"
+    fi
 
     print_success "Certificate issued"
 
@@ -147,15 +154,20 @@ EOF
 scenario_3() {
     print_header "SCENARIO 3: Certificate Revocation & CRL"
 
-    DOMAIN="demo-revoke.pki"
+    DOMAIN="${TARGET_DOMAIN}-revoke"
     CERT_PATH="$CA_ROOT/intermediate/certs/${DOMAIN}.cert.pem"
     CRL_PATH="$CA_ROOT/intermediate/crl/intermediate.crl.pem"
 
     print_step "Step 1: Issue certificate to be revoked"
+    echo "Domain: $DOMAIN"
     press_enter
 
     cd "$SCRIPTS_DIR"
-    sudo ./issue-certificate.sh server "$DOMAIN"
+    if [ -f "$CERT_PATH" ]; then
+        print_info "Certificate already exists for $DOMAIN"
+    else
+        sudo ./issue-certificate.sh server "$DOMAIN"
+    fi
 
     print_step "Step 2: Verify certificate is VALID"
     press_enter
@@ -206,8 +218,8 @@ scenario_3() {
 scenario_4() {
     print_header "SCENARIO 4: OCSP Real-time Revocation Checking"
 
-    VALID_DOMAIN="demo-ocsp-valid.pki"
-    REVOKED_DOMAIN="demo-ocsp-revoked.pki"
+    VALID_DOMAIN="$TARGET_DOMAIN"
+    REVOKED_DOMAIN="${TARGET_DOMAIN}-ocsp-revoked"
     VALID_CERT="$CA_ROOT/intermediate/certs/${VALID_DOMAIN}.cert.pem"
     REVOKED_CERT="$CA_ROOT/intermediate/certs/${REVOKED_DOMAIN}.cert.pem"
 
@@ -233,11 +245,20 @@ scenario_4() {
         print_success "OCSP responder started"
     fi
 
-    print_step "Step 3: Issue two test certificates"
+    print_step "Step 3: Ensure test certificates exist"
     press_enter
 
-    sudo ./issue-certificate.sh server "$VALID_DOMAIN"
-    sudo ./issue-certificate.sh server "$REVOKED_DOMAIN"
+    if [ ! -f "$VALID_CERT" ]; then
+        sudo ./issue-certificate.sh server "$VALID_DOMAIN"
+    else
+        print_info "Valid certificate already exists: $VALID_DOMAIN"
+    fi
+
+    if [ ! -f "$REVOKED_CERT" ]; then
+        sudo ./issue-certificate.sh server "$REVOKED_DOMAIN"
+    else
+        print_info "Revoked test certificate already exists: $REVOKED_DOMAIN"
+    fi
 
     print_step "Step 4: Check OCSP status - Both should be GOOD"
     press_enter
@@ -289,32 +310,45 @@ scenario_4() {
 scenario_5() {
     print_header "SCENARIO 5: Multiple Certificate Types"
 
+    SERVER_DOMAIN="$TARGET_DOMAIN"
+    CLIENT_EMAIL="client@${TARGET_DOMAIN}"
+    SERVER_CERT="$CA_ROOT/intermediate/certs/${SERVER_DOMAIN}.cert.pem"
+    CLIENT_CERT="$CA_ROOT/intermediate/certs/${CLIENT_EMAIL}.cert.pem"
+
     print_step "Step 1: Issue SERVER certificate"
+    echo "Domain: $SERVER_DOMAIN"
     press_enter
 
     cd "$SCRIPTS_DIR"
-    sudo ./issue-certificate.sh server "demo-server.example.com"
+    if [ -f "$SERVER_CERT" ]; then
+        print_info "Server certificate already exists: $SERVER_DOMAIN"
+    else
+        sudo ./issue-certificate.sh server "$SERVER_DOMAIN"
+    fi
 
-    SERVER_CERT="$CA_ROOT/intermediate/certs/demo-server.example.com.cert.pem"
     echo "Server certificate extensions:"
     openssl x509 -in "$SERVER_CERT" -noout -text | grep -A 10 "X509v3 extensions"
 
     print_step "Step 2: Issue CLIENT certificate"
+    echo "Email: $CLIENT_EMAIL"
     press_enter
 
-    sudo ./issue-certificate.sh client "demo-client@example.com"
+    if [ -f "$CLIENT_CERT" ]; then
+        print_info "Client certificate already exists: $CLIENT_EMAIL"
+    else
+        sudo ./issue-certificate.sh client "$CLIENT_EMAIL"
+    fi
 
-    CLIENT_CERT="$CA_ROOT/intermediate/certs/demo-client@example.com.cert.pem"
     echo "Client certificate extensions:"
     openssl x509 -in "$CLIENT_CERT" -noout -text | grep -A 10 "X509v3 extensions"
 
     print_step "Step 3: Compare certificate purposes"
     echo ""
-    echo "SERVER certificate (demo-server.example.com):"
+    echo "SERVER certificate ($SERVER_DOMAIN):"
     openssl x509 -in "$SERVER_CERT" -noout -text | grep -A 3 "Extended Key Usage"
 
     echo ""
-    echo "CLIENT certificate (demo-client@example.com):"
+    echo "CLIENT certificate ($CLIENT_EMAIL):"
     openssl x509 -in "$CLIENT_CERT" -noout -text | grep -A 3 "Extended Key Usage"
 
     press_enter
@@ -479,15 +513,12 @@ scenario_8() {
 
     print_step "Removing demo certificates..."
 
-    # List demo certificates
+    # List demo certificates based on TARGET_DOMAIN
     DEMO_CERTS=(
-        "demo-lifecycle.pki"
-        "demo-revoke.pki"
-        "demo-ocsp-valid.pki"
-        "demo-ocsp-revoked.pki"
-        "demo-server.example.com"
-        "demo-client@example.com"
-        "demo-expiry.pki"
+        "$TARGET_DOMAIN"
+        "${TARGET_DOMAIN}-revoke"
+        "${TARGET_DOMAIN}-ocsp-revoked"
+        "client@${TARGET_DOMAIN}"
     )
 
     for cert in "${DEMO_CERTS[@]}"; do
