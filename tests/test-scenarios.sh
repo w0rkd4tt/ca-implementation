@@ -18,7 +18,7 @@ MAGENTA='\033[0;35m'
 NC='\033[0m'
 
 CA_ROOT="/root/ca"
-SCRIPTS_DIR="$CA_ROOT/../ca-implementation/scripts"
+SCRIPTS_DIR="$(cd "$(dirname "$0")/../scripts" && pwd)"
 
 print_header() {
     echo ""
