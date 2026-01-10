@@ -110,6 +110,15 @@ else
     print_success "Certificate issued for $DOMAIN"
 fi
 
+# Step 4b: Create certificate bundle (cert + intermediate chain)
+print_step "Step 4b: Creating certificate bundle..."
+BUNDLE_FILE="$CA_ROOT/intermediate/certs/$DOMAIN.bundle.pem"
+INTERMEDIATE_CERT="$CA_ROOT/intermediate/certs/intermediate.cert.pem"
+
+cat "$CERT_FILE" "$INTERMEDIATE_CERT" > "$BUNDLE_FILE"
+chmod 444 "$BUNDLE_FILE"
+print_success "Certificate bundle created: $BUNDLE_FILE"
+
 # Step 5: Create web directory and content
 print_step "Step 5: Creating web content..."
 mkdir -p "$WEB_DIR"
@@ -364,7 +373,8 @@ import os
 
 HOST = '0.0.0.0'
 PORT = 443
-CERT_FILE = '/root/ca/intermediate/certs/example.pki.cert.pem'
+# Use bundle file (cert + intermediate chain) for full chain verification
+CERT_FILE = '/root/ca/intermediate/certs/example.pki.bundle.pem'
 KEY_FILE = '/root/ca/intermediate/private/example.pki.key.pem'
 
 def main():
