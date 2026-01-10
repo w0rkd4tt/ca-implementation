@@ -395,6 +395,15 @@ Bundle (cert+chain): /root/ca/intermediate/certs/example.pki.bundle.pem
 - `Signature ok` - CA xác nhận CSR hợp lệ
 - `bundle.pem` - File chứa certificate + intermediate cert, dùng để cấu hình web server
 
+**QUAN TRỌNG: Khi cấu hình web server, luôn sử dụng file `.bundle.pem`:**
+```bash
+# File cần dùng cho web server:
+CERT_FILE="/root/ca/intermediate/certs/example.pki.bundle.pem"
+KEY_FILE="/root/ca/intermediate/private/example.pki.key.pem"
+
+# KHÔNG dùng .cert.pem vì thiếu intermediate certificate chain!
+```
+
 #### Step 2: View certificate details
 ```bash
 openssl x509 -in /root/ca/intermediate/certs/example.pki.cert.pem -noout -text
@@ -650,10 +659,13 @@ sudo systemctl restart example-pki-server
 # 3. Để khôi phục website, issue certificate mới:
 sudo scripts/issue-certificate.sh server example.pki
 
-# 4. Restart web server lại
+# 4. Cập nhật bundle file cho web server (tự động được tạo bởi script)
+# File bundle: /root/ca/intermediate/certs/example.pki.bundle.pem
+
+# 5. Restart web server lại
 sudo systemctl restart example-pki-server
 
-# 5. Truy cập lại https://example.pki - website hoạt động bình thường
+# 6. Truy cập lại https://example.pki - website hoạt động bình thường
 ```
 
 **Impact thực tế khi revoke `example.pki`:**
@@ -1264,6 +1276,17 @@ netstat -tlnp | grep 8888
 | Verify chain | `openssl verify -CAfile ca-chain.cert.pem cert.pem` |
 | View CRL | `openssl crl -in intermediate.crl.pem -noout -text` |
 | Run all tests | `sudo tests/test-scenarios.sh 0` |
+
+### Certificate Files
+
+| File | Mục đích |
+|------|----------|
+| `example.pki.cert.pem` | Server certificate (chỉ cert) |
+| `example.pki.bundle.pem` | **Server certificate + Intermediate (dùng cho web server)** |
+| `example.pki.key.pem` | Private key |
+| `ca-chain.cert.pem` | Chain file (Intermediate + Root CA) |
+
+**QUAN TRỌNG:** Khi cấu hình web server (Nginx, Apache, Python), luôn sử dụng file `.bundle.pem`!
 
 ---
 

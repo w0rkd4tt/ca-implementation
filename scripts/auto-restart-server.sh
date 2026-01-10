@@ -2,7 +2,7 @@
 
 ################################################################################
 # Script: auto-restart-server.sh
-# Description: Tự động restart example-pki-server mỗi 2 giây
+# Description: Tự động restart example-pki-server mỗi 5 giây
 # Usage: sudo scripts/auto-restart-server.sh
 # Stop: Ctrl+C
 ################################################################################
@@ -14,7 +14,7 @@ RED='\033[0;31m'
 NC='\033[0m'
 
 SERVICE_NAME="example-pki-server"
-INTERVAL=2
+INTERVAL=5
 
 log_info() {
     echo -e "${GREEN}[$(date '+%Y-%m-%d %H:%M:%S')]${NC} $1"
@@ -61,7 +61,7 @@ echo ""
 COUNT=0
 while true; do
     ((COUNT++))
-
+    
     if systemctl restart "$SERVICE_NAME" 2>/dev/null; then
         log_info "[$COUNT] Restarted $SERVICE_NAME"
     else

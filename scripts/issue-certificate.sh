@@ -277,13 +277,18 @@ echo "========================================"
 case $CERT_TYPE in
     server)
         echo "For Apache:"
-        echo "  SSLCertificateFile      $CERT_FILE"
+        echo "  SSLCertificateFile      $BUNDLE_FILE"
         echo "  SSLCertificateKeyFile   $KEY_FILE"
-        echo "  SSLCertificateChainFile $INTERMEDIATE_CA_DIR/certs/ca-chain.cert.pem"
         echo ""
         echo "For Nginx:"
         echo "  ssl_certificate         $BUNDLE_FILE"
         echo "  ssl_certificate_key     $KEY_FILE"
+        echo ""
+        echo "For Python HTTPS Server:"
+        echo "  CERT_FILE = '$BUNDLE_FILE'"
+        echo "  KEY_FILE  = '$KEY_FILE'"
+        echo ""
+        echo "IMPORTANT: Always use .bundle.pem for full certificate chain!"
         ;;
     client)
         echo "For client authentication:"
