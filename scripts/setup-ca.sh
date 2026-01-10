@@ -60,6 +60,10 @@ ROOT_CN="Example Root CA"
 INTERMEDIATE_CN="Example Intermediate CA"
 EMAIL="ca@example.com"
 
+# Default passphrase (for demo/testing purposes)
+# WARNING: In production, always use unique strong passphrases!
+DEFAULT_PASSPHRASE="P@ssw0rd!@#123"
+
 # Prompt for custom values
 configure_ca() {
     log_info "Configuring CA settings..."
@@ -306,21 +310,19 @@ create_root_ca() {
 
     # Generate Root CA private key
     log_info "Generating Root CA private key (4096-bit RSA)..."
-    log_warn "You will be prompted to enter a passphrase. REMEMBER THIS PASSPHRASE!"
+    log_warn "Default passphrase: $DEFAULT_PASSPHRASE"
 
-    # Prompt for passphrase
-    read -s -p "Enter passphrase for Root CA private key: " ROOT_CA_PASS
+    # Prompt for passphrase with default
+    read -s -p "Enter passphrase for Root CA private key [$DEFAULT_PASSPHRASE]: " ROOT_CA_PASS
     echo ""
-    read -s -p "Verify passphrase for Root CA private key: " ROOT_CA_PASS_VERIFY
+    ROOT_CA_PASS="${ROOT_CA_PASS:-$DEFAULT_PASSPHRASE}"
+
+    read -s -p "Verify passphrase for Root CA private key [$DEFAULT_PASSPHRASE]: " ROOT_CA_PASS_VERIFY
     echo ""
+    ROOT_CA_PASS_VERIFY="${ROOT_CA_PASS_VERIFY:-$DEFAULT_PASSPHRASE}"
 
     if [ "$ROOT_CA_PASS" != "$ROOT_CA_PASS_VERIFY" ]; then
         log_error "Passphrases do not match!"
-        exit 1
-    fi
-
-    if [ -z "$ROOT_CA_PASS" ]; then
-        log_error "Passphrase cannot be empty!"
         exit 1
     fi
 
@@ -358,21 +360,19 @@ create_intermediate_ca() {
 
     # Generate Intermediate CA private key
     log_info "Generating Intermediate CA private key (4096-bit RSA)..."
-    log_warn "You will be prompted to enter a passphrase for Intermediate CA."
+    log_warn "Default passphrase: $DEFAULT_PASSPHRASE"
 
-    # Prompt for Intermediate CA passphrase
-    read -s -p "Enter passphrase for Intermediate CA private key: " INTERMEDIATE_CA_PASS
+    # Prompt for Intermediate CA passphrase with default
+    read -s -p "Enter passphrase for Intermediate CA private key [$DEFAULT_PASSPHRASE]: " INTERMEDIATE_CA_PASS
     echo ""
-    read -s -p "Verify passphrase for Intermediate CA private key: " INTERMEDIATE_CA_PASS_VERIFY
+    INTERMEDIATE_CA_PASS="${INTERMEDIATE_CA_PASS:-$DEFAULT_PASSPHRASE}"
+
+    read -s -p "Verify passphrase for Intermediate CA private key [$DEFAULT_PASSPHRASE]: " INTERMEDIATE_CA_PASS_VERIFY
     echo ""
+    INTERMEDIATE_CA_PASS_VERIFY="${INTERMEDIATE_CA_PASS_VERIFY:-$DEFAULT_PASSPHRASE}"
 
     if [ "$INTERMEDIATE_CA_PASS" != "$INTERMEDIATE_CA_PASS_VERIFY" ]; then
         log_error "Passphrases do not match!"
-        exit 1
-    fi
-
-    if [ -z "$INTERMEDIATE_CA_PASS" ]; then
-        log_error "Passphrase cannot be empty!"
         exit 1
     fi
 
@@ -466,6 +466,8 @@ create_summary() {
     echo "  Private Key: $INTERMEDIATE_CA_DIR/private/intermediate.key.pem"
     echo "  Chain: $INTERMEDIATE_CA_DIR/certs/ca-chain.cert.pem"
     echo ""
+    echo "Default Passphrase: $DEFAULT_PASSPHRASE"
+    echo ""
     echo "Next steps:"
     echo "  1. Backup private keys securely"
     echo "  2. Use issue-certificate.sh to create certificates"
@@ -473,6 +475,7 @@ create_summary() {
     echo ""
     log_warn "IMPORTANT: Keep private keys and passphrases secure!"
     log_warn "IMPORTANT: Consider taking Root CA offline after setup"
+    log_warn "IMPORTANT: Change default passphrase in production!"
 }
 
 # Main execution

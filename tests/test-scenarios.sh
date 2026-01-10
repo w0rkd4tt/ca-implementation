@@ -19,6 +19,7 @@ NC='\033[0m'
 
 CA_ROOT="/root/ca"
 SCRIPTS_DIR="$(cd "$(dirname "$0")/../scripts" && pwd)"
+TESTS_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 print_header() {
     echo ""
@@ -73,7 +74,7 @@ scenario_1() {
     echo "Command: sudo ./verify-setup.sh"
     press_enter
 
-    cd "$(dirname "$0")"
+    cd "$TESTS_DIR"
     sudo ./verify-setup.sh
 
     print_step "Step 3: Inspect CA directory structure"
