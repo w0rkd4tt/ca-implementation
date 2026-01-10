@@ -201,7 +201,7 @@ if [ "$CERT_TYPE" = "server" ]; then
         ((COUNTER++))
     done
 
-    # Modify server_cert section to include SAN
+    # Modify server_cert section to include SAN and OCSP
     cat >> "$SAN_CONFIG" << 'EOFSAN'
 
 [ server_cert_with_san ]
@@ -213,6 +213,8 @@ authorityKeyIdentifier = keyid,issuer:always
 keyUsage = critical, digitalSignature, keyEncipherment
 extendedKeyUsage = serverAuth
 subjectAltName = @alt_names
+authorityInfoAccess = OCSP;URI:http://localhost:8888,caIssuers;URI:http://localhost/ca/intermediate.cert.pem
+crlDistributionPoints = URI:http://localhost/crl/intermediate.crl.pem
 EOFSAN
 
     openssl ca -config "$SAN_CONFIG" \

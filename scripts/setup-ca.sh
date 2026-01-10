@@ -280,6 +280,8 @@ subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid,issuer:always
 keyUsage = critical, digitalSignature, keyEncipherment
 extendedKeyUsage = serverAuth
+authorityInfoAccess = OCSP;URI:http://localhost:8888,caIssuers;URI:http://localhost/ca/intermediate.cert.pem
+crlDistributionPoints = URI:http://localhost/crl/intermediate.crl.pem
 
 [ client_cert ]
 basicConstraints = CA:FALSE
@@ -289,6 +291,8 @@ subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid,issuer
 keyUsage = critical, nonRepudiation, digitalSignature, keyEncipherment
 extendedKeyUsage = clientAuth, emailProtection
+authorityInfoAccess = OCSP;URI:http://localhost:8888,caIssuers;URI:http://localhost/ca/intermediate.cert.pem
+crlDistributionPoints = URI:http://localhost/crl/intermediate.crl.pem
 
 [ crl_ext ]
 authorityKeyIdentifier=keyid:always
